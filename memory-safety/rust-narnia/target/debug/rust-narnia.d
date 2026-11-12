@@ -1,0 +1,1 @@
+/home/vass/devp/KUL/dev-secure-software-KUL/threat-modeling-memory-safety/memory-safety/rust-narnia/target/debug/rust-narnia: /home/vass/devp/KUL/dev-secure-software-KUL/threat-modeling-memory-safety/memory-safety/rust-narnia/src/main.rs
