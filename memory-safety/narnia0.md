@@ -453,13 +453,137 @@ O8dJypubLr
 ```
 
 
+## 5. Rust
+Ok, now you have exploited the vulnerability which was found in the C code.
+If you have not yet installed Rust, you can follow this tutorial.
+Let's write a Rust program to try the same. For the getuid/setuid we will use the Rust standard library.
+We make val mutable, so we can overwrite it.
+
+### 1. Install rust (Linux)
+```bash
+# Check if not already intstalled
+rustc --version
+cargo --version
+
+# if not install it
+curl --proto '=https' --tlsv1.2 https://sh.rustup.rs -sSf | sh
+
+
+# Create the project 
+cargo new rust_narnia
+cd rust_narnia
+```
+
+Then add some dependencies into `Cargo.toml`
+```bash
+[dependencies]
+libc = "0.2"
+```
+
+
+Now run the `main.rs` : 
+```bash
+# Fast debug run
+cargo run
+
+# To try the exploit and be able to pipe the echo, must build the release first
+cargo build --release
+
+
+# Then try same buffer overflow
+printf 'xxxxxxxxxxxxxxxxxxxxABCD\n' | ./target/release/rust-narnia
+
+```
+
+What it does - the same as the C code :
+1. Initialize val to 0x41414141.
+2. Prompt the user for input.
+3. Read input into a buffer.
+4. If val is now 0xdeadbeef, spawn a shell.
+5. Otherwise print "WAY OFF!!!!" and exit.
+
+But its implementation is different :
+- input is a heap-allocated growable String, not a fixed stack array.
+- val is a separate u32 variable with no adjacency guarantee to input.
+- The only way input bytes reach val is if the programmer explicitly writes them there — and they don't.
+- Therefore the overflow attack has no target.
+
+1. `let mut val: u32 = 0x4141_4141;`
+- `let` : binds a name to a value
+- `mut` : allows the variable to be reassigned (static by default).
+- `: u32` : Type annotation. Without it, the compiler would infer the type from the literal 0x4141_4141
+-> Binds the name val to a mutable 32-bit unsigned integer with initial value 0x41414141
+
+2. `let mut input = String::new();`
+- `String` : A heap-allocated, growable, UTF-8-encoded string type from the standard library. It's the Rust equivalent of a C++ std::string or Java StringBuilder — not a C char[].
+    - Heap not stack, so there's no adjacent variable to write into
+    - Forces UTF-8 
+- `::new()` : method from String class. It creates an empty String
+
+
+3. `io::stdin().read_line(&mut input)?;`
+- `io::stdin()` :  function in the io module that returns a handle to standard input. (basically our user input, like scanf in C, but in Rust there are type and length checks forced).
+- `.read_line(...)` : reads from stdin until a newline (\n) or until EOF, then appends stdin bytes into the target buffer.
+- `&mut input` : the buffer read_line() writes into.
+- `&mut` : mutable reference (borrow), this way read_line can write into the variable but only temporarily (+thread safe) 
+- `?` : error propagation. similar to try-catch block. It means if this line errors, throw a panic and return the function (here main) immediatly.
+
+
+Why is this safe? 
+- The String has extensive internal checks before writing (enough capacity ? reallocate buffer if needed, update len...)
+- The write is bounded by String own invariants, we literally cannot write out of bounds through this API. 
 
 
 
 
+```bash
+use std::io::{self, Write};
+use std::process::{self, Command};
+use libc::{uid_t, geteuid, setreuid};
+use std::os::raw::c_int;
 
+/// Attempt to set real and effective UID to the current effective UID.
+/// This wraps the unsafe libc call and returns an io::Error on failure.
+fn set_reuid_to_euid() -> io::Result<()> {
+    unsafe {
+        let euid: uid_t = geteuid();
+        let ret: c_int = setreuid(euid, euid);
+        if ret != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
 
+fn main() {
+    // same initial value as the C program
+    let mut val: u32 = 0x4141_4141;
 
+    println!("Correct val's value from 0x41414141 -> 0xdeadbeef!");
+    print!("Here is your chance: ");
+    io::stdout().flush().expect("failed to flush stdout");
+
+    // Read the entire line from stdin
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    // let input = input.trim_end_matches(&['\n', '\r'][..]); // &str view, no allocation
+
+    // Use the input as-is (no length check / truncation)
+    println!("buf: {}", input);
+    println!("val: 0x{:08x}", val);
+
+    if val == 0xdeadbeef {
+        set_reuid_to_euid()?;                 // propagate error if it fails
+        let status = Command::new("/bin/sh").status()?; // propagate spawn errors
+        eprintln!("shell exited with: {}", status);
+    } else {
+        println!("WAY OFF!!!!");
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+```
 
 
 
