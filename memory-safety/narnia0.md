@@ -1,5 +1,77 @@
 # Narnia0
 
+In this [lab](https://labs-96bb6e.pages.gitlab.kuleuven.be/lab_memsafety/narnia0/) we will learn how to login to a Linux machine. We guide you through the login process and get to know the system. Try to run the commands without looking at the results yet, check the hints if you are stuck. From the next lab onwards we will provide less hints.
+
+
+```bash
+~ $ssh narnia0@narnia.labs.overthewire.org -p 2226
+                                                _       
+                         _ __   __ _ _ __ _ __ (_) __ _ 
+                        | '_ \ / _` | '__| '_ \| |/ _` |
+                        | | | | (_| | |  | | | | | (_| |
+                        |_| |_|\__,_|_|  |_| |_|_|\__,_|
+
+
+                      This is an OverTheWire game server. 
+            More information on http://www.overthewire.org/wargames
+
+backend: gibson-1
+narnia0@narnia.labs.overthewire.org's password: 
+```
+
+
+
+## Summary
+
+1. SSH Connection & System Reconnaissance
+- Connected to narnia.labs.overthewire.org:2226 as narnia0/narnia0
+- Explored the system: whoami, cat /etc/os-release, lscpu
+- Found the password directory: /etc/narnia_pass/ containing passwords for narnia0–narnia9
+- Discovered you can only read your own password (narnia0) due to file permissions (-r--------)
+
+2. Discovered the SUID Binary
+- Found /narnia/narnia0 — a SUID binary owned by narnia1 with group narnia0
+- Permissions: -r-sr-x--- → the s in owner position = SUID bit set
+- This means when you (narnia0, as group member) execute it, it runs as narnia1
+
+3. Analyzed the Vulnerable C Code (/narnia/narnia0.c)
+- buffer overflow
+
+4. Exploited the Buffer Overflow
+- Crafted payload: 20 bytes filler + 0xdeadbeef in little-endian (\xef\xbe\xad\xde)
+- Used: (echo -e 'xxxxxxxxxxxxxxxxxxxx\xef\xbe\xad\xde'; cat) | ./narnia0
+- Triggered setreuid(geteuid(), geteuid()) → system("/bin/sh") → root shell as narnia1
+
+
+5. Retrieved the Next Password
+```bash
+Run
+whoami        # → narnia1
+cat /etc/narnia_pass/narnia1   # → O8dJypubLr
+```
+
+
+6. Rust Comparison
+- Created a Rust project (rust-narnia) that mimics the logic
+- Demonstrated why Rust prevents this: String is heap-allocated, growable, bounds-checked — no adjacent stack variable to corrupt
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## LEt's get started
+
+
 SSH Information
 ```bash
 Host: narnia.labs.overthewire.org
@@ -584,6 +656,14 @@ fn main() {
 }
 
 ```
+
+
+
+
+
+
+
+
 
 
 
